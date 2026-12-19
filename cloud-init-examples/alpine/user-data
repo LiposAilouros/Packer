@@ -1,0 +1,85 @@
+#cloud-config
+# Exemple cloud-init pour les images Alpine Linux (alpine32xx).
+# Alpine utilise OpenRC (pas systemd) et apk. Remplacez la clé SSH par la vôtre.
+
+# --- Hostname ---
+hostname: alpine-demo
+fqdn: alpine-demo.local
+manage_etc_hosts: true
+
+# --- Utilisateur avec sudo + clé SSH (seule méthode de connexion) ---
+users:
+  - name: ops
+    groups: wheel
+    shell: /bin/ash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true            # pas de mot de passe : clé SSH uniquement
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA_REMPLACEZ_PAR_VOTRE_CLE utilisateur@poste
+
+# Désactive toute connexion par mot de passe et le compte root
+ssh_pwauth: false
+disable_root: true
+
+# --- Installation de paquets ---
+package_update: true
+packages:
+  - vim
+  - sudo
+  - docker
+  - docker-cli-compose
+
+# --- Script + service post-install (OpenRC) / configuration réseau ---
+write_files:
+  # Configuration réseau : user-data ne peut pas définir le réseau nativement,
+  # on écrit donc un drop-in dans /etc/cloud/cloud.cfg.d (source cloud-init valide).
+  - path: /etc/cloud/cloud.cfg.d/99-network.cfg
+    permissions: '0644'
+    owner: root:root
+    content: |
+      network:
+        version: 2
+        ethernets:
+          primary:
+            match:
+              name: "e*"          # couvre eth0 / ens3
+            # --- DHCP (par défaut) ---
+            dhcp4: true
+            # --- IP fixe (décommenter, et commenter dhcp4 ci-dessus) ---
+            # dhcp4: false
+            # addresses: [192.168.1.50/24]
+            # routes:
+            #   - to: default
+            #     via: 192.168.1.1
+            # nameservers:
+            #   addresses: [1.1.1.1, 8.8.8.8]
+
+  - path: /usr/local/bin/post-install.sh
+    permissions: '0755'
+    owner: root:root
+    content: |
+      #!/bin/sh
+      set -eu
+      echo "post-install exécuté le $(date -Is)" >> /var/log/post-install.log
+
+  - path: /etc/init.d/post-install
+    permissions: '0755'
+    owner: root:root
+    content: |
+      #!/sbin/openrc-run
+      description="Service post-install d'exemple"
+      command="/usr/local/bin/post-install.sh"
+      command_background=false
+      depend() {
+          need net
+          after docker
+      }
+
+# --- Exécution de commandes ---
+runcmd:
+  - addgroup ops docker
+  - rc-update add docker default
+  - rc-service docker start
+  - rc-update add post-install default
+  - rc-service post-install start
+  - docker run --rm hello-world || true

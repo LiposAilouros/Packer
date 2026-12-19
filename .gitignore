@@ -1,0 +1,14 @@
+# Artefacts de build : jamais versionnés
+*/OS_ISO/
+*/images/
+*/drivers/
+*/packer_cache/
+*/output-*/
+logs/
+*.iso
+*.ISO
+*.qcow2
+*.log
+*.part
+*.CHECKSUM
+*.CHECKSUM.new

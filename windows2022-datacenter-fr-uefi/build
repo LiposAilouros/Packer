@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eux
+DIR=$(dirname "$0")
+# Set log file
+LOG="${DIR}/buildlog_$(date +%Y-%m-%d_%Hh%M).log"
+touch "${LOG}"
+exec 1>"${LOG}"
+exec 2>&1
+sh "${DIR}/../get-virtio-win.sh" "${DIR}/virtio-win.iso"
+VMNAME="windows2022-fr-FR-datacenter-uefi-$(date +%Y%m%d-%H%M%S)"
+# ISO d'installation Windows (non redistribuable) : la déposer dans OS_ISO/,
+# ou la faire télécharger avec ISO_URL=<url> ./build
+mkdir -p "${DIR}/OS_ISO"
+if [ -z "$(ls "${DIR}/OS_ISO" 2>/dev/null)" ] && [ -n "${ISO_URL:-}" ]; then
+    curl -fsSL "${ISO_URL}" -o "${DIR}/OS_ISO/$(basename "${ISO_URL}")"
+fi
+[ -n "$(ls "${DIR}/OS_ISO" 2>/dev/null)" ] || { echo "Aucune ISO dans ${DIR}/OS_ISO (déposer l'ISO ou définir ISO_URL)"; exit 1; }
+
+export PACKER_LOG=1
+export PACKER_LOG_PATH="${DIR}/packerlog_$(date +%Y-%m-%d_%Hh%M).log"
+# Building image
+iso=$(ls ${DIR}/OS_ISO) # TODO if multiple iso get the most recent
+sha=$(sha256sum ${DIR}/OS_ISO/${iso} | awk -F " " '{print $1}')
+packer init ${DIR}/packer.pkr.hcl
+packer build -force -var "virtio_win_iso=${DIR}/virtio-win.iso" -var "iso_url=${DIR}/OS_ISO/${iso}" -var "iso_checksum=sha256:${sha}" -var "dir"=${DIR} -var "vm_name="${VMNAME}"" ${DIR}/packer.pkr.hcl
+echo "Image disponible : ${DIR}/images/${VMNAME}.qcow2"

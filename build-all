@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Lance successivement le ./build de chaque image Packer, avec un log par exécution.
+#
+# Usage:
+#   ./build-all                          # toutes les images (répertoires avec un ./build)
+#   ./build-all rocky10 debian13-us-uefi # seulement celles indiquées, dans cet ordre
+#   ./build-all --list                   # liste les cibles disponibles
+#   ./build-all --stop-on-error          # arrête à la première erreur
+#   ./build-all -h | --help              # cette aide
+#
+# Chaque exécution globale crée un dossier logs/<horodatage>/ contenant :
+#   - build-all.log        : journal de l'orchestrateur (démarrages, résumé)
+#   - <image>.log          : sortie de l'orchestrateur pour ce build
+#   - <image>__*.log       : logs internes générés par le build (packer, etc.)
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+STOP_ON_ERROR=0
+TARGETS=()
+
+discover() {
+    find . -mindepth 2 -maxdepth 2 -name build -type f \
+        | sed 's|^\./||; s|/build$||' | sort
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --list)          discover; exit 0 ;;
+        --stop-on-error) STOP_ON_ERROR=1 ;;
+        -h|--help)       awk 'NR==1{next} /^#/{sub(/^# ?/,"");print;next} {exit}' "$0"; exit 0 ;;
+        -*)              echo "Option inconnue : $arg" >&2; exit 2 ;;
+        *)               TARGETS+=("$arg") ;;
+    esac
+done
+
+# Cibles par défaut : tous les répertoires possédant un ./build
+if [ "${#TARGETS[@]}" -eq 0 ]; then
+    while IFS= read -r d; do TARGETS+=("$d"); done < <(discover)
+fi
+
+TS="$(date +%Y%m%d-%H%M%S)"
+LOGDIR="$ROOT/logs/$TS"
+mkdir -p "$LOGDIR"
+MASTER="$LOGDIR/build-all.log"
+
+log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$MASTER"; }
+
+log "Dossier de logs : $LOGDIR"
+log "Cibles (${#TARGETS[@]}) : ${TARGETS[*]}"
+
+RESULTS=()
+rc_global=0
+
+for t in "${TARGETS[@]}"; do
+    if [ ! -f "$t/build" ]; then
+        log "SKIP  $t (pas de ./build)"
+        RESULTS+=("SKIP  $t")
+        continue
+    fi
+
+    buildlog="$LOGDIR/$t.log"
+    marker="$LOGDIR/.marker"
+    : > "$marker"
+
+    start=$(date +%s)
+    log "START $t  -> $buildlog"
+    {
+        echo "=== build $t : $(date -Is) ==="
+        if [ -x "$t/build" ]; then ( cd "$t" && ./build ); else ( cd "$t" && sh build ); fi
+    } >"$buildlog" 2>&1
+    rc=$?
+    dur=$(( $(date +%s) - start ))
+
+    # Rapatrie les logs internes générés par ce build (packer redirige sa sortie
+    # vers ses propres fichiers *.log ; on les copie dans le dossier de run).
+    find "$t" -maxdepth 1 -type f -name '*.log' -newer "$marker" 2>/dev/null \
+        | while IFS= read -r f; do cp "$f" "$LOGDIR/${t}__$(basename "$f")"; done
+
+    if [ "$rc" -eq 0 ]; then
+        log "OK    $t (${dur}s)"
+        RESULTS+=("OK    $t (${dur}s)")
+    else
+        log "FAIL  $t (rc=$rc, ${dur}s) -- voir $buildlog"
+        RESULTS+=("FAIL  $t (rc=$rc)")
+        rc_global=1
+        if [ "$STOP_ON_ERROR" -eq 1 ]; then
+            log "Arrêt demandé (--stop-on-error)."
+            break
+        fi
+    fi
+done
+
+rm -f "$LOGDIR/.marker"
+log "----- Résumé -----"
+for r in "${RESULTS[@]}"; do log "  $r"; done
+log "Logs disponibles dans : $LOGDIR"
+exit "$rc_global"

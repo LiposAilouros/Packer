@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eux
+DIR="$(dirname $0)"
+# Set log file
+LOG="${DIR}/buildlog_$(date +%Y-%m-%d_%Hh%M).log"
+touch "${LOG}"
+exec 1>"${LOG}"
+exec 2>&1
+
+# Version d'Alpine : dernière stable publiée (latest-releases.yaml), ou figée avec
+# ALPINE_VERSION=3.22.1 ./build
+MIRROR="https://dl-cdn.alpinelinux.org/alpine"
+if [ -z "${ALPINE_VERSION:-}" ]; then
+    # entrée "alpine-virt" de latest-releases.yaml -> "version fichier sha256"
+    set -- $(curl -fsSL "${MIRROR}/latest-stable/releases/x86_64/latest-releases.yaml" | awk '
+        function out() { if (fl == "alpine-virt") { print v, f, s; done = 1; exit } }
+        /^-/ { out(); fl = v = f = s = "" }
+        $1 == "flavor:"  { fl = $2 }  $1 == "version:" { v = $2 }
+        $1 == "file:"    { f = $2 }   $1 == "sha256:"  { s = $2 }
+        END { if (!done) out() }')
+    ALPINE_VERSION=${1:-}; ISO_CHECKSUM="sha256:${3:-}"
+    [ -n "${ALPINE_VERSION}" ] && [ -n "${3:-}" ] || { echo "latest-releases.yaml illisible"; exit 1; }
+fi
+ALPINE_BRANCH="v$(echo "${ALPINE_VERSION}" | cut -d. -f1,2)"
+ISO_FILE="alpine-virt-${ALPINE_VERSION}-x86_64.iso"
+ISO_URL="${MIRROR}/${ALPINE_BRANCH}/releases/x86_64/${ISO_FILE}"
+ISO_CHECKSUM="${ISO_CHECKSUM:-file:${ISO_URL}.sha256}"
+curl -fsSI "${ISO_URL}" >/dev/null || { echo "ISO introuvable : ${ISO_URL}"; exit 1; }
+ALPINEVERSION="alpine$(echo "${ALPINE_VERSION}" | tr -d .)"   # ex : 3.24.4 -> alpine3244
+IMGNAME="${ALPINEVERSION}-cloudinit.qcow2"
+echo "Build Alpine ${ALPINE_VERSION} (${ALPINE_BRANCH}) -> ${IMGNAME}"
+
+VMNAME="${ALPINEVERSION}-cloudinit-$(date +%Y%m%d-%H%M%S)"
+export PACKER_LOG=1
+export PACKER_LOG_PATH="${DIR}/packerlog_$(date +%Y-%m-%d_%Hh%M).log"
+# Generate random password for root
+rootpassword=$(tr -dc 'A-Za-z0-9"#$%()*+,-./:;<=>?@[\]_{}~' </dev/urandom | head -c 30)
+# Building image
+packer init ${DIR}/packer.pkr.hcl
+packer build -force -var "dir=${DIR}" -var "password=${rootpassword}" -var "vm="${VMNAME}"" \
+    -var "iso_url=${ISO_URL}" -var "iso_checksum=${ISO_CHECKSUM}" -var "alpine_branch=${ALPINE_BRANCH}" \
+    ${DIR}/packer.pkr.hcl
+echo "Image disponible : ${DIR}/images/$VMNAME.qcow2"

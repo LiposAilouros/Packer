@@ -1,0 +1,87 @@
+#cloud-config
+# Exemple cloud-init pour l'image Debian 13.
+# Remplacez la clé SSH par la vôtre avant usage.
+
+# --- Hostname ---
+hostname: debian13-demo
+fqdn: debian13-demo.local
+manage_etc_hosts: true
+
+# --- Utilisateur avec sudo + clé SSH (seule méthode de connexion) ---
+users:
+  - name: ops
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true            # pas de mot de passe : clé SSH uniquement
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA_REMPLACEZ_PAR_VOTRE_CLE utilisateur@poste
+
+# Désactive toute connexion par mot de passe et le compte root
+ssh_pwauth: false
+disable_root: true
+
+# --- Installation de paquets ---
+package_update: true
+package_upgrade: true
+packages:
+  - vim
+  - docker.io
+
+# --- Script + service post-install / configuration réseau ---
+write_files:
+  # Configuration réseau : user-data ne peut pas définir le réseau nativement,
+  # on écrit donc un drop-in dans /etc/cloud/cloud.cfg.d (source cloud-init valide).
+  - path: /etc/cloud/cloud.cfg.d/99-network.cfg
+    permissions: '0644'
+    owner: root:root
+    content: |
+      network:
+        version: 2
+        ethernets:
+          primary:
+            match:
+              name: "e*"          # couvre eth0 / ens3 / enp1s0
+            # --- DHCP (par défaut) ---
+            dhcp4: true
+            # --- IP fixe (décommenter, et commenter dhcp4 ci-dessus) ---
+            # dhcp4: false
+            # addresses: [192.168.1.50/24]
+            # routes:
+            #   - to: default
+            #     via: 192.168.1.1
+            # nameservers:
+            #   addresses: [1.1.1.1, 8.8.8.8]
+
+  - path: /usr/local/bin/post-install.sh
+    permissions: '0755'
+    owner: root:root
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      echo "post-install exécuté le $(date -Is)" >> /var/log/post-install.log
+
+  - path: /etc/systemd/system/post-install.service
+    permissions: '0644'
+    owner: root:root
+    content: |
+      [Unit]
+      Description=Service post-install d'exemple
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/post-install.sh
+      RemainAfterExit=yes
+
+      [Install]
+      WantedBy=multi-user.target
+
+# --- Exécution de commandes ---
+runcmd:
+  - usermod -aG docker ops
+  - systemctl daemon-reload
+  - systemctl enable --now docker
+  - systemctl enable --now post-install.service
+  - docker run --rm hello-world || true

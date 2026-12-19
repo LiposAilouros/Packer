@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eux
+DIR=$(dirname $0)
+# Set log file
+LOG="${DIR}/buildlog_$(date +%Y-%m-%d_%Hh%M).log"
+touch "${LOG}"
+exec 1>"${LOG}"
+exec 2>&1
+# Download Debian 13 netinst ISO if not already present
+mkdir -p "${DIR}/OS_ISO"
+CDIMAGE="https://cdimage.debian.org/cdimage"
+# Version : dernière Debian 13 publiée (surchargeable : DEBIANVERSION=13.6.0 ./build)
+if [ -z "${DEBIANVERSION:-}" ]; then
+    DEBIANVERSION=$(curl -fsSL "${CDIMAGE}/release/current/amd64/iso-cd/" \
+        | grep -oE 'debian-13\.[0-9]+\.[0-9]+-amd64-netinst\.iso' | head -n 1 \
+        | sed -E 's/^debian-(.*)-amd64-netinst\.iso$/\1/')
+fi
+[ -n "${DEBIANVERSION}" ] || { echo "Impossible de déterminer la version de Debian 13"; exit 1; }
+ISO_NAME="debian-$DEBIANVERSION-amd64-netinst.iso"
+ISO_FILE="${DIR}/OS_ISO/${ISO_NAME}"
+# Purge des ISO invalides (page d'erreur enregistrée par un ancien téléchargement)
+find "${DIR}/OS_ISO" -name '*.iso' -size -100M -print -delete
+if [ ! -f "${ISO_FILE}" ]; then
+    # current/ ne contient que la dernière version, les précédentes passent dans archive/
+    curl -fsSL "${CDIMAGE}/release/current/amd64/iso-cd/${ISO_NAME}" -o "${ISO_FILE}.part" \
+        || curl -fsSL "${CDIMAGE}/archive/${DEBIANVERSION}/amd64/iso-cd/${ISO_NAME}" -o "${ISO_FILE}.part"
+    mv "${ISO_FILE}.part" "${ISO_FILE}"
+fi
+
+VMNAME="debian13-uefi-$(date +%Y%m%d-%H%M%S)"
+export PACKER_LOG=1
+export PACKER_LOG_PATH="${DIR}/packerlog_$(date +%Y-%m-%d_%Hh%M).log"
+# Building image
+sha=$(sha256sum "${ISO_FILE}" | awk -F " " '{print $1}')
+packer init ${DIR}/packer.pkr.hcl
+packer build -force -var "dir=${DIR}" -var "iso_url=${ISO_FILE}" -var "iso_checksum=sha256:${sha}" -var "vm_name="${VMNAME}"" ${DIR}/packer.pkr.hcl
+echo "Image disponible : ${DIR}/images/$VMNAME.qcow2"
