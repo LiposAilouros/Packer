@@ -1,135 +1,135 @@
-# Packer — images qcow2 génériques
+# Packer — generic qcow2 images
 
-Templates [Packer](https://www.packer.io/) (HCL2, builder **qemu**) qui produisent des
-images **qcow2 UEFI** prêtes à l'emploi pour Nutanix AHV, OpenStack, KVM/libvirt ou le
-baremetal OVHcloud (BYOI).
+[Packer](https://www.packer.io/) templates (HCL2, **qemu** builder) that produce
+ready-to-use **UEFI qcow2** images for Nutanix AHV, OpenStack, KVM/libvirt or OVHcloud
+bare metal (BYOI).
 
-Les images Linux sont livrées **sans utilisateur ni mot de passe actif** : la
-configuration (utilisateurs, clés SSH, réseau…) se fait au premier boot via
-**cloud-init**. Les images Windows sont **syspreppées**.
+Linux images ship **with no user and no active password**: configuration (users, SSH
+keys, network…) is applied at first boot by **cloud-init**. Windows images are
+**sysprepped**.
 
 ## Images
 
-| Répertoire | Système | Version | Accès pendant le build |
+| Directory | OS | Version | Build-time access |
 |---|---|---|---|
-| `alpine-latest` | Alpine Linux | dernière stable, détectée automatiquement | SSH `root`, mot de passe aléatoire |
-| `debian13-us-uefi` | Debian 13 (Trixie) | dernière 13.x, détectée automatiquement | SSH `root` / `s0m3password` |
-| `rocky10` | Rocky Linux 10 | `Rocky-10-latest` minimal | SSH `root` / `packer` (verrouillé en fin de build) |
-| `windows2022-datacenter-fr-uefi` | Windows Server 2022 Datacenter FR | ISO fournie | WinRM `administrateur` / `PasswOrd4g` |
-| `windows2022-datacenter-us-uefi` | Windows Server 2022 Datacenter US | ISO fournie | WinRM `administrator` / `PasswOrd4g` |
-| `windows2025-datacenter-fr-uefi` | Windows Server 2025 Datacenter FR | ISO fournie | WinRM `Administrateur` / `PasswOrd4g` |
-| `windows2025-datacenter-us-uefi` | Windows Server 2025 Datacenter US | ISO fournie | WinRM `Administrator` / `PasswOrd4g` |
+| `alpine-latest` | Alpine Linux | latest stable, detected automatically | SSH `root`, random password |
+| `debian13-us-uefi` | Debian 13 (Trixie) | latest 13.x, detected automatically | SSH `root` / `s0m3password` |
+| `rocky10` | Rocky Linux 10 | `Rocky-10-latest` minimal | SSH `root` / `packer` (locked at the end of the build) |
+| `windows2022-datacenter-fr-uefi` | Windows Server 2022 Datacenter FR | ISO provided by you | WinRM `administrateur` / `PasswOrd4g` |
+| `windows2022-datacenter-us-uefi` | Windows Server 2022 Datacenter US | ISO provided by you | WinRM `administrator` / `PasswOrd4g` |
+| `windows2025-datacenter-fr-uefi` | Windows Server 2025 Datacenter FR | ISO provided by you | WinRM `Administrateur` / `PasswOrd4g` |
+| `windows2025-datacenter-us-uefi` | Windows Server 2025 Datacenter US | ISO provided by you | WinRM `Administrator` / `PasswOrd4g` |
 
-Les identifiants ci-dessus ne servent qu'à Packer pendant la construction. Pour les
-changer, modifier le `.pkr.hcl` (et, pour Windows, l'`answer_files/*/Autounattend.xml`).
+These credentials are only used by Packer during the build. To change them, edit the
+`.pkr.hcl` file (and, for Windows, `answer_files/*/Autounattend.xml`).
 
-## Prérequis
+## Requirements
 
-Sur une machine Linux x86_64 avec la virtualisation activée (KVM) :
+A Linux x86_64 host with hardware virtualization (KVM) and:
 
-- `packer` ≥ 1.9 (les plugins `qemu` et `windows-update` sont installés par `packer init`)
-- `qemu-system-x86_64`, `qemu-utils` et le firmware UEFI `ovmf`
+- `packer` ≥ 1.9 (the `qemu` and `windows-update` plugins are installed by `packer init`)
+- `qemu-system-x86_64`, `qemu-utils` and the `ovmf` UEFI firmware
 - `curl`, `sha256sum`
-- pour Windows : `7z` (`p7zip-full`), afin d'extraire les drivers virtio
+- for Windows: `7z` (`p7zip-full`), to extract the virtio drivers
 
-## Construire une image
+## Building an image
 
 ```sh
 cd debian13-us-uefi
 ./build
 ```
 
-Chaque script `build` :
+Each `build` script:
 
-1. télécharge l'ISO d'installation si nécessaire (Alpine, Debian et Rocky : depuis
-   les miroirs officiels, en vérifiant la dernière version publiée) ;
-2. pour Windows, télécharge `virtio-win.iso` via `get-virtio-win.sh` (seulement si
-   une nouvelle version est publiée) et en extrait les drivers ;
-3. lance `packer init` puis `packer build` ;
-4. dépose l'image dans `<répertoire>/images/`.
+1. downloads the installation ISO if needed (Alpine, Debian and Rocky: from the
+   official mirrors, checking for the latest published release);
+2. for Windows, downloads `virtio-win.iso` through `get-virtio-win.sh` (only when a
+   new release is published) and extracts the drivers;
+3. runs `packer init` then `packer build`;
+4. writes the image to `<directory>/images/`.
 
-Les logs sont écrits dans le répertoire (`buildlog_*.log`, `packerlog_*.log`). Pour
-suivre ou déboguer une installation, se connecter à l'adresse **VNC** indiquée dans
-le log Packer.
+Logs are written to the image directory (`buildlog_*.log`, `packerlog_*.log`). To
+watch or debug an installation, connect to the **VNC** address printed in the Packer
+log.
 
-### Variables utiles
+### Useful variables
 
-| Variable | Image | Effet |
+| Variable | Image | Effect |
 |---|---|---|
-| `ALPINE_VERSION=3.22.1` | `alpine-latest` | fige la version d'Alpine |
-| `DEBIANVERSION=13.6.0` | `debian13-us-uefi` | fige la version de Debian |
-| `ISO_URL=<url>` | Windows | télécharge l'ISO si `OS_ISO/` est vide |
+| `ALPINE_VERSION=3.22.1` | `alpine-latest` | pins the Alpine version |
+| `DEBIANVERSION=13.6.0` | `debian13-us-uefi` | pins the Debian version |
+| `ISO_URL=<url>` | Windows | downloads the ISO when `OS_ISO/` is empty |
 
-### ISO Windows
+### Windows ISO
 
-Les ISO Windows ne sont pas redistribuables : déposer l'ISO d'installation dans
-`<répertoire>/OS_ISO/` avant le build, ou passer son URL :
-
-```sh
-ISO_URL=https://exemple.local/isos/windows-server-2025-fr.iso ./build
-```
-
-### Construire plusieurs images
-
-`build-all` enchaîne les `./build` et regroupe les logs dans `logs/<horodatage>/`
-(un log par image et un résumé) :
+Windows ISOs cannot be redistributed: put the installation ISO in
+`<directory>/OS_ISO/` before building, or pass its URL:
 
 ```sh
-./build-all                                  # toutes les images
-./build-all alpine-latest debian13-us-uefi   # seulement celles-ci, dans cet ordre
-./build-all --list                           # cibles disponibles
-./build-all --stop-on-error                  # arrêt à la première erreur
+ISO_URL=https://example.local/isos/windows-server-2025-en.iso ./build
 ```
 
-Par exemple, pour reconstruire toutes les images chaque soir :
+### Building several images
+
+`build-all` runs the `./build` scripts one after another and gathers the logs in
+`logs/<timestamp>/` (one log per image plus a summary):
+
+```sh
+./build-all                                  # all images
+./build-all alpine-latest debian13-us-uefi   # only these, in this order
+./build-all --list                           # list available targets
+./build-all --stop-on-error                  # stop at the first failure
+```
+
+For example, to rebuild every image each evening:
 
 ```cron
-3 19 * * * /chemin/vers/Packer/build-all
+3 19 * * * /path/to/Packer/build-all
 ```
 
-## Contenu des images
+## What's in the images
 
-**Alpine** : installation `setup-alpine` avec un answer file (`httpdir/answer`),
-`cloud-init`, `python3`, `iptables`, mise à jour quotidienne par `apk upgrade`
-(`/etc/periodic/daily`) et connexion SSH root désactivée. Disque de 750 Mo.
+**Alpine**: `setup-alpine` install driven by an answer file (`httpdir/answer`),
+`cloud-init`, `python3`, `iptables`, daily `apk upgrade` (`/etc/periodic/daily`) and
+root SSH login disabled. 750 MB disk.
 
-**Debian 13** : installation preseed (`http/preseed.cfg`), `cloud-init` et
-`cloud-guest-utils`. Le script `make_image_bootable.sh` est déposé dans `/root/.ovh/`
-pour un usage baremetal BYOI.
+**Debian 13**: preseed install (`http/preseed.cfg`), `cloud-init` and
+`cloud-guest-utils`. The `make_image_bootable.sh` script is placed in `/root/.ovh/`
+for bare-metal BYOI use.
 
-**Rocky Linux 10** : installation kickstart (`http/ks.cfg`) depuis l'ISO minimal ;
-QEMU est lancé avec `-cpu host` car EL10 exige x86-64-v2. `cloud-init` et
-`qemu-guest-agent` sont activés, l'état cloud-init est réinitialisé et le compte root
-est verrouillé (`passwd -l root`) en fin de build. `make_image_bootable.sh` est déposé
-dans `/root/.ovh/`.
+**Rocky Linux 10**: kickstart install (`http/ks.cfg`) from the minimal ISO; QEMU runs
+with `-cpu host` because EL10 requires x86-64-v2. `cloud-init` and `qemu-guest-agent`
+are enabled, the cloud-init state is reset and the root account is locked
+(`passwd -l root`) at the end of the build. `make_image_bootable.sh` is placed in
+`/root/.ovh/`.
 
-**Windows Server 2022** : installation sans intervention (`Autounattend.xml`),
-drivers virtio, WinRM pendant le build, RDP activé, suppression des Appx et allègement
-(debloat, compaction), puis sysprep.
+**Windows Server 2022**: unattended install (`Autounattend.xml`), virtio drivers,
+WinRM during the build, RDP enabled, Appx removal and debloating/compaction, then
+sysprep.
 
-**Windows Server 2025** : même principe, avec en plus l'application des mises à jour
-Windows (plugin `rgl/windows-update`), un nettoyage final (WinSxS, caches, TRIM) et la
-préparation au sysprep. Windows Defender reste actif dans l'image.
+**Windows Server 2025**: same approach, plus Windows updates (`rgl/windows-update`
+plugin), a final cleanup (WinSxS, caches, TRIM) and sysprep preparation. Windows
+Defender stays enabled in the image.
 
-## Utiliser les images avec cloud-init
+## Using the images with cloud-init
 
-Le dossier [`cloud-init-examples/`](cloud-init-examples/) contient un jeu NoCloud
-(`meta-data` + `user-data`) par distribution Linux : utilisateur sudo avec clé SSH,
-installation de paquets, service post-install et configuration réseau.
+[`cloud-init-examples/`](cloud-init-examples/) contains one NoCloud set
+(`meta-data` + `user-data`) per Linux distribution: sudo user with an SSH key, package
+installation, a post-install service and network configuration.
 
-## Arborescence
+## Layout
 
 ```
 .
-├── build-all              # orchestration de plusieurs builds
-├── get-virtio-win.sh      # téléchargement conditionnel de virtio-win.iso
-├── cloud-init-examples/   # exemples NoCloud (alpine, debian, rocky)
+├── build-all              # runs several builds
+├── get-virtio-win.sh      # downloads virtio-win.iso only when it changed
+├── cloud-init-examples/   # NoCloud examples (alpine, debian, rocky)
 └── <image>/
-    ├── build              # script de build
-    ├── packer.pkr.hcl     # template Packer
-    ├── http/ | httpdir/   # preseed, kickstart ou answer file servis par HTTP
+    ├── build              # build script
+    ├── packer.pkr.hcl     # Packer template
+    ├── http/ | httpdir/   # preseed, kickstart or answer file served over HTTP
     ├── answer_files/      # Autounattend.xml (Windows)
     ├── scripts/           # provisioners
-    ├── OS_ISO/            # ISO d'installation (non versionné)
-    └── images/            # qcow2 produit (non versionné)
+    ├── OS_ISO/            # installation ISO (not versioned)
+    └── images/            # resulting qcow2 (not versioned)
 ```
