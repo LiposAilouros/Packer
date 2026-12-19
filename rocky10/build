@@ -9,12 +9,16 @@ exec 2>&1
 # Rocky Linux 10 minimal ISO. On utilise "latest" : pour garantir qu'on a bien
 # la dernière publiée, on compare l'ISO locale au fichier CHECKSUM du miroir et
 # on (re)télécharge si elle est absente ou différente.
+# Rocky Linux 10 minimal ISO. "latest" is used: to make sure we have
+# the latest release, the local ISO is compared with the mirror's CHECKSUM file and
+# (re)downloaded if missing or different.
 mkdir -p "${DIR}/OS_ISO"
 ISO_NAME="Rocky-10-latest-x86_64-minimal.iso"
 ISO_BASE_URL="https://download.rockylinux.org/pub/rocky/10/isos/x86_64"
 ISO_FILE="${DIR}/OS_ISO/${ISO_NAME}"
 
 # Checksum SHA256 attendu (dernière publiée) depuis le fichier CHECKSUM du miroir
+# Expected SHA256 (latest release) from the mirror's CHECKSUM file
 curl -fsSL "${ISO_BASE_URL}/${ISO_NAME}.CHECKSUM" -o "${ISO_FILE}.CHECKSUM"
 expected_sha=$(awk -v f="(${ISO_NAME})" '$1=="SHA256" && $2==f {print $4}' "${ISO_FILE}.CHECKSUM")
 if [ -z "${expected_sha}" ]; then
@@ -23,10 +27,12 @@ if [ -z "${expected_sha}" ]; then
 fi
 
 # Checksum local si l'ISO est déjà présente
+# Local checksum if the ISO is already there
 local_sha=""
 [ -f "${ISO_FILE}" ] && local_sha=$(sha256sum "${ISO_FILE}" | awk '{print $1}')
 
 # (Re)téléchargement si absente ou obsolète
+# (Re)download if missing or outdated
 if [ "${local_sha}" != "${expected_sha}" ]; then
     echo "ISO absente ou obsolète -> téléchargement de ${ISO_NAME}"
     curl -fsSL "${ISO_BASE_URL}/${ISO_NAME}" -o "${ISO_FILE}"
@@ -36,6 +42,7 @@ VMNAME="rocky10-uefi-$(date +%Y%m%d-%H%M%S)"
 export PACKER_LOG=1
 export PACKER_LOG_PATH="${DIR}/packerlog_$(date +%Y-%m-%d_%Hh%M).log"
 # Building image (on réutilise le checksum publié)
+# Building image (reusing the published checksum)
 packer init ${DIR}/packer.pkr.hcl
 packer build -force -var "dir=${DIR}" -var "iso_url=${ISO_FILE}" -var "iso_checksum=sha256:${expected_sha}" -var "vm_name=${VMNAME}" ${DIR}/packer.pkr.hcl
 echo "Image disponible : ${DIR}/images/${VMNAME}.qcow2"

@@ -1,6 +1,8 @@
 #cloud-config
 # Exemple cloud-init pour l'image Rocky Linux 10.
 # Remplacez la clé SSH par la vôtre avant usage.
+# cloud-init example for the Rocky Linux 10 image.
+# Replace the SSH key with your own before use.
 
 # --- Hostname ---
 hostname: rocky10-demo
@@ -8,22 +10,27 @@ fqdn: rocky10-demo.local
 manage_etc_hosts: true
 
 # --- Utilisateur avec sudo + clé SSH (seule méthode de connexion) ---
+# --- sudo user + SSH key (only login method) ---
 users:
   - name: ops
     groups: [wheel]
     shell: /bin/bash
     sudo: "ALL=(ALL) NOPASSWD:ALL"
-    lock_passwd: true            # pas de mot de passe : clé SSH uniquement
+    lock_passwd: true            # pas de mot de passe : clé SSH uniquement / no password: SSH key only
     ssh_authorized_keys:
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA_REMPLACEZ_PAR_VOTRE_CLE utilisateur@poste
 
 # Désactive toute connexion par mot de passe et le compte root
+# Disable any password login and the root account
 ssh_pwauth: false
 disable_root: true
 
 # --- Installation de paquets ---
 # Rocky/EL n'embarque pas Docker CE : on utilise podman + podman-docker
 # (fournit la commande `docker`). Pour du Docker CE officiel, voir yum_repos ci-dessous.
+# --- Package installation ---
+# Rocky/EL does not ship Docker CE: podman + podman-docker is used
+# (provides the `docker` command). For official Docker CE, see yum_repos below.
 package_update: true
 packages:
   - vim
@@ -31,6 +38,7 @@ packages:
   - podman-docker
 
 # --- Alternative Docker CE officiel (décommenter ; vérifier la dispo pour EL10) ---
+# --- Official Docker CE alternative (uncomment; check EL10 availability) ---
 # yum_repos:
 #   docker-ce-stable:
 #     name: Docker CE Stable
@@ -45,9 +53,12 @@ packages:
 #   - containerd.io
 
 # --- Script + service post-install / configuration réseau ---
+# --- Post-install script + service / network configuration ---
 write_files:
   # Configuration réseau : user-data ne peut pas définir le réseau nativement,
   # on écrit donc un drop-in dans /etc/cloud/cloud.cfg.d (source cloud-init valide).
+  # Network configuration: user-data cannot define the network natively,
+  # so a drop-in is written to /etc/cloud/cloud.cfg.d (a valid cloud-init source).
   - path: /etc/cloud/cloud.cfg.d/99-network.cfg
     permissions: '0644'
     owner: root:root
@@ -57,10 +68,12 @@ write_files:
         ethernets:
           primary:
             match:
-              name: "e*"          # couvre eth0 / ens3 / enp1s0
+              name: "e*"          # couvre eth0 / ens3 / enp1s0 (covers)
             # --- DHCP (par défaut) ---
+            # --- DHCP (default) ---
             dhcp4: true
             # --- IP fixe (décommenter, et commenter dhcp4 ci-dessus) ---
+            # --- Static IP (uncomment, and comment out dhcp4 above) ---
             # dhcp4: false
             # addresses: [192.168.1.50/24]
             # routes:
@@ -95,6 +108,7 @@ write_files:
       WantedBy=multi-user.target
 
 # --- Exécution de commandes ---
+# --- Run commands ---
 runcmd:
   - systemctl daemon-reload
   - systemctl enable --now podman.socket

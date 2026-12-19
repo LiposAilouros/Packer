@@ -1,73 +1,72 @@
-# Exemples cloud-init
+# cloud-init examples
 
-Un jeu d'exemples par distribution Linux construite ici, au format **NoCloud**
-(`meta-data` + `user-data`). Toute la configuration, réseau compris, est portée
-par le `user-data`.
+One set of examples per Linux distribution built in this repository, in **NoCloud**
+format (`meta-data` + `user-data`). All the configuration, network included, lives in
+the `user-data`.
 
-| Dossier | Image | Init | Paquets | Docker |
+| Directory | Image | Init | Packages | Docker |
 |---|---|---|---|---|
 | `alpine/` | Alpine (alpine32xx) | OpenRC | apk | `docker` (apk) |
 | `debian/` | Debian 13 | systemd | apt | `docker.io` |
-| `rocky/`  | Rocky Linux 10 | systemd | dnf | `podman-docker` (Docker CE en option) |
+| `rocky/`  | Rocky Linux 10 | systemd | dnf | `podman-docker` (Docker CE optional) |
 
-Chaque `user-data` illustre les mêmes fonctionnalités :
+Each `user-data` shows the same features:
 
-1. **Utilisateur `ops` avec sudo** (`NOPASSWD`, groupe `sudo`/`wheel`).
-2. **Clé SSH comme seule méthode de connexion** : `lock_passwd: true`,
-   `ssh_pwauth: false`, `disable_root: true`.
-3. **Installation de paquets** : `vim` + Docker.
-4. **Service post-install + script associé** via `write_files` (unité systemd ou
-   service OpenRC pour Alpine).
-5. **Exécution de commandes** via `runcmd` (activation des services, ajout au
-   groupe docker, test `docker run hello-world`).
-6. **Configuration réseau** dans le `user-data` : cloud-init n'applique pas le
-   réseau depuis le user-data directement, on écrit donc un drop-in
-   `/etc/cloud/cloud.cfg.d/99-network.cfg` (source cloud-init valide) via
-   `write_files`. Network Config v2, **DHCP par défaut, IP fixe en commentaire**.
+1. **`ops` user with sudo** (`NOPASSWD`, `sudo`/`wheel` group).
+2. **SSH key as the only login method**: `lock_passwd: true`, `ssh_pwauth: false`,
+   `disable_root: true`.
+3. **Package installation**: `vim` + Docker.
+4. **Post-install service + script** through `write_files` (systemd unit, or OpenRC
+   service on Alpine).
+5. **Running commands** through `runcmd` (enabling services, adding the user to the
+   docker group, `docker run hello-world` test).
+6. **Network configuration** in the `user-data`: cloud-init does not apply network
+   settings from user-data directly, so a drop-in
+   `/etc/cloud/cloud.cfg.d/99-network.cfg` (a valid cloud-init source) is written
+   with `write_files`. Network Config v2, **DHCP by default, static IP commented out**.
 
-> ⚠️ Remplacez impérativement la clé publique
-> `ssh-ed25519 AAAA…_REMPLACEZ_PAR_VOTRE_CLE …` par la vôtre, sinon vous ne
-> pourrez pas vous connecter (aucun mot de passe n'est actif).
+> ⚠️ You must replace the public key
+> `ssh-ed25519 AAAA…_REMPLACEZ_PAR_VOTRE_CLE …` with your own, otherwise you will not
+> be able to log in (no password is active).
 
-> ℹ️ **IP fixe & premier boot** : un drop-in écrit par `write_files` est lu au
-> *rendu réseau suivant* (en pratique le 2ᵉ boot). Pour qu'une **IP fixe
-> s'applique dès le premier boot**, il faut la fournir via le `network-config`
-> du datasource (fichier séparé) plutôt que par le user-data — c'est une limite
-> de conception de cloud-init, pas de ces exemples.
+> ℹ️ **Static IP & first boot**: a drop-in written by `write_files` is read at the
+> *next network render* (in practice the 2nd boot). For a **static IP to apply at
+> first boot**, provide it through the datasource's `network-config` (separate file)
+> rather than the user-data — this is a cloud-init design limit, not a limit of these
+> examples.
 
-## Utilisation
+## Usage
 
 ### Nutanix / OpenStack
-Coller le contenu de `user-data` dans le champ *Custom Script / cloud-init*
-de la VM (guest customization). Le réseau est en général fourni par les
-métadonnées du cluster (DHCP) ; le drop-in du `user-data` prend le relais pour
-un réglage manuel.
+Paste the content of `user-data` into the VM's *Custom Script / cloud-init* field
+(guest customization). The network usually comes from the cluster metadata (DHCP);
+the `user-data` drop-in takes over for manual settings.
 
-### Seed ISO local (NoCloud) — pour tester avec QEMU
+### Local seed ISO (NoCloud) — to test with QEMU
 ```sh
-cd alpine   # ou debian / rocky
+cd alpine   # or debian / rocky
 
-# Méthode 1 : cloud-localds (paquet cloud-image-utils)
+# Method 1: cloud-localds (cloud-image-utils package)
 cloud-localds seed.iso user-data meta-data
 
-# Méthode 2 : genisoimage / mkisofs (label OBLIGATOIRE = cidata)
+# Method 2: genisoimage / mkisofs (label MUST be cidata)
 genisoimage -output seed.iso -volid cidata -joliet -rock \
     user-data meta-data
 ```
-Puis attacher `seed.iso` en second lecteur CD au démarrage du qcow2 :
+Then attach `seed.iso` as a second CD drive when booting the qcow2:
 ```sh
 qemu-system-x86_64 -enable-kvm -m 2048 -cpu host \
     -drive file=image.qcow2,if=virtio \
     -drive file=seed.iso,media=cdrom \
     -nic user,hostfwd=tcp::2222-:22
-# puis : ssh -p 2222 ops@localhost
+# then: ssh -p 2222 ops@localhost
 ```
 
-## Vérifier / déboguer sur la VM
+## Checking / debugging on the VM
 ```sh
-cloud-init status --long          # état
-cloud-init schema --system        # validation de la config appliquée
+cloud-init status --long          # status
+cloud-init schema --system        # validate the applied config
 journalctl -u cloud-init          # (systemd) logs
 cat /var/log/cloud-init-output.log
 ```
-Pour rejouer cloud-init sur une VM de test : `cloud-init clean --logs && reboot`.
+To replay cloud-init on a test VM: `cloud-init clean --logs && reboot`.

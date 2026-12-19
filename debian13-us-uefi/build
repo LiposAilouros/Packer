@@ -10,6 +10,7 @@ exec 2>&1
 mkdir -p "${DIR}/OS_ISO"
 CDIMAGE="https://cdimage.debian.org/cdimage"
 # Version : dernière Debian 13 publiée (surchargeable : DEBIANVERSION=13.6.0 ./build)
+# Version: latest published Debian 13 (override: DEBIANVERSION=13.6.0 ./build)
 if [ -z "${DEBIANVERSION:-}" ]; then
     DEBIANVERSION=$(curl -fsSL "${CDIMAGE}/release/current/amd64/iso-cd/" \
         | grep -oE 'debian-13\.[0-9]+\.[0-9]+-amd64-netinst\.iso' | head -n 1 \
@@ -19,9 +20,11 @@ fi
 ISO_NAME="debian-$DEBIANVERSION-amd64-netinst.iso"
 ISO_FILE="${DIR}/OS_ISO/${ISO_NAME}"
 # Purge des ISO invalides (page d'erreur enregistrée par un ancien téléchargement)
+# Remove invalid ISOs (error page saved by an earlier download)
 find "${DIR}/OS_ISO" -name '*.iso' -size -100M -print -delete
 if [ ! -f "${ISO_FILE}" ]; then
     # current/ ne contient que la dernière version, les précédentes passent dans archive/
+    # current/ only holds the latest release, older ones move to archive/
     curl -fsSL "${CDIMAGE}/release/current/amd64/iso-cd/${ISO_NAME}" -o "${ISO_FILE}.part" \
         || curl -fsSL "${CDIMAGE}/archive/${DEBIANVERSION}/amd64/iso-cd/${ISO_NAME}" -o "${ISO_FILE}.part"
     mv "${ISO_FILE}.part" "${ISO_FILE}"

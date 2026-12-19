@@ -9,9 +9,12 @@ exec 2>&1
 
 # Version d'Alpine : dernière stable publiée (latest-releases.yaml), ou figée avec
 # ALPINE_VERSION=3.22.1 ./build
+# Alpine version: latest published stable (latest-releases.yaml), or pinned with
+# ALPINE_VERSION=3.22.1 ./build
 MIRROR="https://dl-cdn.alpinelinux.org/alpine"
 if [ -z "${ALPINE_VERSION:-}" ]; then
     # entrée "alpine-virt" de latest-releases.yaml -> "version fichier sha256"
+    # "alpine-virt" entry of latest-releases.yaml -> "version file sha256"
     set -- $(curl -fsSL "${MIRROR}/latest-stable/releases/x86_64/latest-releases.yaml" | awk '
         function out() { if (fl == "alpine-virt") { print v, f, s; done = 1; exit } }
         /^-/ { out(); fl = v = f = s = "" }
@@ -26,7 +29,7 @@ ISO_FILE="alpine-virt-${ALPINE_VERSION}-x86_64.iso"
 ISO_URL="${MIRROR}/${ALPINE_BRANCH}/releases/x86_64/${ISO_FILE}"
 ISO_CHECKSUM="${ISO_CHECKSUM:-file:${ISO_URL}.sha256}"
 curl -fsSI "${ISO_URL}" >/dev/null || { echo "ISO introuvable : ${ISO_URL}"; exit 1; }
-ALPINEVERSION="alpine$(echo "${ALPINE_VERSION}" | tr -d .)"   # ex : 3.24.4 -> alpine3244
+ALPINEVERSION="alpine$(echo "${ALPINE_VERSION}" | tr -d .)"   # ex / e.g. : 3.24.4 -> alpine3244
 IMGNAME="${ALPINEVERSION}-cloudinit.qcow2"
 echo "Build Alpine ${ALPINE_VERSION} (${ALPINE_BRANCH}) -> ${IMGNAME}"
 

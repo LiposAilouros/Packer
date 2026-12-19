@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 # Lance successivement le ./build de chaque image Packer, avec un log par exécution.
+# Runs the ./build of each Packer image one after another, with one log per run.
 #
 # Usage:
-#   ./build-all                          # toutes les images (répertoires avec un ./build)
-#   ./build-all rocky10 debian13-us-uefi # seulement celles indiquées, dans cet ordre
-#   ./build-all --list                   # liste les cibles disponibles
-#   ./build-all --stop-on-error          # arrête à la première erreur
-#   ./build-all -h | --help              # cette aide
+#   ./build-all                          # toutes les images (répertoires avec un ./build) / all images
+#   ./build-all rocky10 debian13-us-uefi # seulement celles indiquées, dans cet ordre / only these, in this order
+#   ./build-all --list                   # liste les cibles disponibles / list targets
+#   ./build-all --stop-on-error          # arrête à la première erreur / stop at first error
+#   ./build-all -h | --help              # cette aide / this help
 #
 # Chaque exécution globale crée un dossier logs/<horodatage>/ contenant :
 #   - build-all.log        : journal de l'orchestrateur (démarrages, résumé)
 #   - <image>.log          : sortie de l'orchestrateur pour ce build
 #   - <image>__*.log       : logs internes générés par le build (packer, etc.)
+# Each run creates a logs/<timestamp>/ directory containing:
+#   - build-all.log        : orchestrator log (starts, summary)
+#   - <image>.log          : orchestrator output for this build
+#   - <image>__*.log       : internal logs produced by the build (packer, etc.)
 
 set -uo pipefail
 
@@ -37,6 +42,7 @@ for arg in "$@"; do
 done
 
 # Cibles par défaut : tous les répertoires possédant un ./build
+# Default targets: every directory that has a ./build
 if [ "${#TARGETS[@]}" -eq 0 ]; then
     while IFS= read -r d; do TARGETS+=("$d"); done < <(discover)
 fi
@@ -76,6 +82,8 @@ for t in "${TARGETS[@]}"; do
 
     # Rapatrie les logs internes générés par ce build (packer redirige sa sortie
     # vers ses propres fichiers *.log ; on les copie dans le dossier de run).
+    # Collect the internal logs produced by this build (packer writes its output
+    # to its own *.log files; copy them into the run directory).
     find "$t" -maxdepth 1 -type f -name '*.log' -newer "$marker" 2>/dev/null \
         | while IFS= read -r f; do cp "$f" "$LOGDIR/${t}__$(basename "$f")"; done
 

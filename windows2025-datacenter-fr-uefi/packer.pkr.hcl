@@ -133,20 +133,24 @@ build {
   }
 
   # Réactive Defender (retiré pendant le provisioning) avant de figer l'image.
+  # Re-enable Defender (removed during provisioning) before freezing the image.
   provisioner "powershell" {
     script = "./scripts/enable-windows-defender.ps1"
   }
 
   # Réactive la configuration Windows Update (sans déclencher d'installation).
+  # Re-enable the Windows Update configuration (without triggering installs).
   provisioner "powershell" {
     script = "./scripts/enable-windows-updates.ps1"
   }
 
   # Restart pour purger tout état "pending" (feature install) avant sysprep.
+  # Restart to clear any "pending" state (feature install) before sysprep.
   provisioner "windows-restart" {
   }
 
   # Allègement de l'image.
+  # Image slimming.
   provisioner "powershell" {
     script = "./scripts/cleanup.ps1"
   }
@@ -154,6 +158,9 @@ build {
   # Suppression des Appx bloquant sysprep (Edge...) : DOIT être le dernier
   # provisioner, APRÈS tout reboot — un login réinstalle les Appx et fait
   # échouer le sysprep "installed but not provisioned".
+  # Remove the Appx packages that block sysprep (Edge...): MUST be the last
+  # provisioner, AFTER any reboot — a login reinstalls the Appx and makes
+  # sysprep fail with "installed but not provisioned".
   provisioner "powershell" {
     script = "./scripts/windows-sysprep-prepare.ps1"
   }

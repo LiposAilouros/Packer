@@ -10,6 +10,8 @@ sh "${DIR}/../get-virtio-win.sh" "${DIR}/virtio-win.iso"
 VMNAME="windows2022-us-US-uefi-$(date +%Y%m%d-%H%M%S)"
 # ISO d'installation Windows (non redistribuable) : la déposer dans OS_ISO/,
 # ou la faire télécharger avec ISO_URL=<url> ./build
+# Windows installation ISO (not redistributable): put it in OS_ISO/,
+# or have it downloaded with ISO_URL=<url> ./build
 mkdir -p "${DIR}/OS_ISO"
 if [ -z "$(ls "${DIR}/OS_ISO" 2>/dev/null)" ] && [ -n "${ISO_URL:-}" ]; then
     curl -fsSL "${ISO_URL}" -o "${DIR}/OS_ISO/$(basename "${ISO_URL}")"

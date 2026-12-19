@@ -23,6 +23,7 @@ variable "vm" {
 }
 
 # Fournis par ./build (dernière Alpine stable) ; valeurs par défaut = ancienne version figée
+# Provided by ./build (latest Alpine stable); defaults = older pinned version
 variable "iso_url" {
   type    = string
   default = "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-virt-3.24.4-x86_64.iso"
